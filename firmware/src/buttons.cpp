@@ -1,5 +1,11 @@
 #include "buttons.h"
 
+unsigned long DebouncedButton::repeatIntervalFor(unsigned long held_ms) {
+    if (held_ms < 1500) return 300;
+    if (held_ms < 3000) return 150;
+    return 60;
+}
+
 void DebouncedButton::begin(uint8_t pin, bool active_low) {
     pin_ = pin;
     active_low_ = active_low;
@@ -37,7 +43,7 @@ void DebouncedButton::update() {
             long_fired_ = true;
             long_pending_ = true;
             last_repeat_ms_ = now;
-        } else if (long_fired_ && (now - last_repeat_ms_) >= REPEAT_INTERVAL_MS) {
+        } else if (long_fired_ && (now - last_repeat_ms_) >= repeatIntervalFor(held)) {
             last_repeat_ms_ = now;
             repeat_pending_ = true;
         }

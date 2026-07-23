@@ -166,13 +166,18 @@ static double calc_delta_v(int stem, int branch, int day_gan, int day_zhi, BzAsp
     return delta;
 }
 
-static const char *label_for(int score) {
-    if (score >= 80) return "大吉";
-    if (score >= 60) return "吉";
-    if (score >= 40) return "平";
-    if (score >= 20) return "凶";
-    return "大凶";
+/* 分数所在的吉凶档位，0=大吉 1=吉 2=平 3=凶 4=大凶。bz_score_now 用它取
+ * label 字符串，bz_judgment_text 里"整体"模块的断语也用它选话术，两处
+ * 共用同一份档位判断，不用各写一次阈值。 */
+static int tier_for(int score) {
+    if (score >= 80) return 0;
+    if (score >= 60) return 1;
+    if (score >= 40) return 2;
+    if (score >= 20) return 3;
+    return 4;
 }
+
+static const char *TIER_LABEL[5] = {"大吉", "吉", "平", "凶", "大凶"};
 
 BzFortune bz_score_now(int day_master_gan, int day_master_zhi, BzPillars now, BzAspect aspect) {
     /* 年/月/日/时四层各自算一次指定维度的 delta，按"越贴近当下越重要"加权平均，
@@ -197,7 +202,7 @@ BzFortune bz_score_now(int day_master_gan, int day_master_zhi, BzPillars now, Bz
     BzFortune r;
     r.score = score;
     r.delta = (int)lround(delta);
-    r.label = label_for(score);
+    r.label = TIER_LABEL[tier_for(score)];
     return r;
 }
 
@@ -231,14 +236,108 @@ BzInfluence bz_dominant_influence(int day_master_gan, int day_master_zhi, BzPill
     return best;
 }
 
-void bz_judgment_text(BzAspect aspect, BzInfluence influence, char *out, size_t outsz) {
-    /* 纯模板拼句，不是什么高深命理推演："{模块}走{十神}，利在/不利{方位}方"。
-     * "整体"这个模块套进这句式偶尔会读着别扭(整体走比肩……)，但保持一套模板、
-     * 不为每个维度单独写话术，简单换得来的代价，先能用为主。 */
+/* 财运/健康/感情三个模块下，十神各自的传统含义拆成一句"不利"、一句"利"，
+ * 下标顺序对应 BZ_SHISHEN(0比肩 1劫财 2食神 3伤官 4偏财 5正财 6七杀 7正官
+ * 8偏印 9正印)。"整体"这条路径算法本身不做任何维度加成(见文件开头注释)，
+ * 是原参考项目自己"最平"的设计，十神对它没有意义，断语改用分数吉凶档位
+ * (ALL_JUDGMENT，见下面)，不走这套十神短语表。 */
+static const char *FORTUNE_JUDGMENT[10][2] = { /* [shishen][0=不利,1=利]，仿旧式命书批语，四字对句为主 */
+    {"分财之兆，破耗宜防", "同心协力，财源共享"},
+    {"劫财之患，破耗堪忧", "偏财可图，胆识兼备"},
+    {"进财迟滞，静待时机", "食神生财，巧艺致富"},
+    {"妄动破财，谨言慎行", "巧思生财，宜谋副业"},
+    {"偏财难恋，投机勿贪", "偏财骤至，见好即收"},
+    {"正财迟滞，量入为出", "正财稳进，勤俭致富"},
+    {"破财之险，大耗宜防", "以险搏财，果敢可为"},
+    {"财路受制，循规蹈矩", "财循正道，步步为营"},
+    {"进财不稳，勿掷本钱", "偏门生财，巧计可图"},
+    {"独木难支，进财迟缓", "贵人相助，财路亨通"},
+};
+
+static const char *HEALTH_JUDGMENT[10][2] = {
+    {"劳乏之兆，宜养精神", "气血充盈，体魄康健"},
+    {"跌扑之患，行止宜慎", "筋骨强健，可事劳作"},
+    {"脾胃虚弱，忌食生冷", "脾胃调和，食欲颇佳"},
+    {"肝火易旺，戒躁戒怒", "气血畅行，动则舒泰"},
+    {"作息失度，宜早安寝", "身心怡然，睡卧安稳"},
+    {"操劳过甚，宜缓其行", "根基稳固，循常可矣"},
+    {"肝郁难舒，作息宜常", "抗压有力，可撑此劫"},
+    {"拘束难舒，肩颈易疾", "作息有常，气色渐佳"},
+    {"体虚气弱，宜加暖护", "静养得宜，调理见效"},
+    {"气血两虚，滋补勿省", "贵人护佑，将养渐愈"},
+};
+
+static const char *ROMANCE_JUDGMENT[10][2] = {
+    {"各执己见，宜多相让", "相敬如宾，情谊自在"},
+    {"外人窥伺，情防有失", "桃花颇旺，异性缘佳"},
+    {"情性疏懒，需多留心", "情投意合，相处怡然"},
+    {"口舌招怨，言语宜慎", "情趣盎然，浪漫多姿"},
+    {"情缘易变，勿踏两船", "桃花正旺，异性缘佳"},
+    {"耽于现实，浪漫宜添", "情缘笃实，可议婚嫁"},
+    {"口角渐生，退让为安", "一见倾心，聚散皆速"},
+    {"拘束太甚，各留余地", "情缘稳固，宜议婚嫁"},
+    {"疑心暗生，勿信猜忌", "懂其独到，惺惺相惜"},
+    {"管束过甚，宜适度放", "呵护备至，安稳可依"},
+};
+
+static const char *CAREER_JUDGMENT[10][2] = {
+    {"同事相争，合作生隙", "同心协力，事业有成"},
+    {"口舌是非，人事纷扰", "锐意进取，敢闯敢拼"},
+    {"才华难展，进境迟缓", "才思顺畅，事业渐兴"},
+    {"锋芒太露，忤逆上司", "锐意创新，才华崭露"},
+    {"副业分心，本职荒废", "机遇偏至，另辟蹊径"},
+    {"劳而少功，升迁迟缓", "勤恳踏实，稳步高升"},
+    {"压力重重，宜守不宜进", "迎难而上，可成大器"},
+    {"循规蹈矩，束手束脚", "按部就班，仕途顺遂"},
+    {"怀才不遇，孤军奋战", "独辟蹊径，专精见长"},
+    {"依赖过甚，缺乏主见", "贵人提携，平步青云"},
+};
+
+/* "整体"模块的断语：不按十神分(算法对ALL不做任何维度加成，套十神没有意义)，
+ * 按分数吉凶档位配一句，下标跟 tier_for() 返回值一致(0=大吉...4=大凶)。 */
+static const char *ALL_JUDGMENT[5] = {
+    "诸事亨通，把握良机",
+    "运势向好，诸事顺遂",
+    "运势平稳，按部就班",
+    "运势欠佳，凡事宜缓",
+    "运势低迷，静观其变",
+};
+
+void bz_judgment_text(BzAspect aspect, BzFortune fortune, BzInfluence influence, char *out, size_t outsz) {
+    bool favorable = influence.delta >= 0;
+    const char *(*table)[2] = NULL;
+    if (aspect == BZ_ASPECT_FORTUNE) table = FORTUNE_JUDGMENT;
+    else if (aspect == BZ_ASPECT_CAREER) table = CAREER_JUDGMENT;
+    else if (aspect == BZ_ASPECT_HEALTH) table = HEALTH_JUDGMENT;
+    else if (aspect == BZ_ASPECT_ROMANCE) table = ROMANCE_JUDGMENT;
+
+    if (table) {
+        /* 三段式：第一行说明是哪个十神在起作用，第二行是这个模块下的具体含义/
+         * 建议，第三行是方位(复用 BZ_DIRECTION，跟 ALL 那条句式共用同一份
+         * 数据，不用为第三段另写内容)。固件那边(ui_draw_module_detail)按 \n
+         * 拆成三行显示。"逢"比"走"更贴近旧式命书批语的口吻(比如"运逢驿马")。 */
+        const char *direction = BZ_DIRECTION[bz_gan_element(influence.gan)];
+        snprintf(out, outsz, "%s逢%s，\n%s，\n%s%s方",
+                 BZ_ASPECT_NAME[aspect],
+                 BZ_SHISHEN[influence.shishen],
+                 table[influence.shishen][favorable ? 1 : 0],
+                 favorable ? "利在" : "不利",
+                 direction);
+        return;
+    }
+
+    /* ALL：不套十神(算法对ALL不做任何维度加成，套十神没有意义、读着别扭)，
+     * 改用整体分数所在的吉凶档位配一句话；方位仍然复用 BZ_DIRECTION。这里
+     * 的"利/不利"跟着 fortune.delta(整体加权分数)走，不是某一柱自己的
+     * influence.delta，跟档位来源保持一致。 */
+    int tier = tier_for(fortune.score);
+    bool all_favorable = fortune.delta >= 0;
     const char *direction = BZ_DIRECTION[bz_gan_element(influence.gan)];
-    snprintf(out, outsz, "%s走%s，%s%s方",
-             BZ_ASPECT_NAME[aspect],
-             BZ_SHISHEN[influence.shishen],
-             influence.delta >= 0 ? "利在" : "不利",
+    /* 分两行：档位话术本身已经8个字，跟方位拼一行在16px字体下会超出200px
+     * 屏宽(居中计算超界，两边都会被切掉)，加个\n跟固件那边(ui_draw_module_
+     * detail)按\n分行显示的逻辑对上，两行都走大字号，没有第三段小字。 */
+    snprintf(out, outsz, "%s，\n%s%s方",
+             ALL_JUDGMENT[tier],
+             all_favorable ? "利在" : "不利",
              direction);
 }

@@ -36,7 +36,18 @@ void bz_build_jieqi_table(int year_of_start_dongzhi, BzJieqi out[24]) {
     double target = 270.0;
     int found = 0;
 
-    while (found < 24) {
+    /* 正常年份24个节气在365-400天内肯定能扫完；这里加一个安全上限。没有
+     * 这个上限的话，一旦传进来的年份是野值(比如 RTC 从没校准过、读到非法
+     * 数据)，bz_solar_longitude() 这个 Meeus 低精度公式在极端年代下会失真，
+     * 可能永远扫不到某个节气交接点，导致这个循环真的死循环——而这个函数是
+     * 从 bz_calc_pillars() 里同步调用的，主页每一帧都会调这条链路，一旦卡住
+     * 就是卡死整个主循环、按键也读不到(2026-07 校准RTC功能上线后第一次
+     * 实际触发过一次)。超过上限就放弃，调用方拿到的表可能不完整/不对，但
+     * 好过卡死整个设备。 */
+    int day_guard = 0;
+    const int MAX_DAYS = 500;
+
+    while (found < 24 && day_guard < MAX_DAYS) {
         double next_jd = cur_jd + 1.0;
         double next_lon = bz_solar_longitude(next_jd);
 
@@ -59,6 +70,7 @@ void bz_build_jieqi_table(int year_of_start_dongzhi, BzJieqi out[24]) {
 
         cur_jd = next_jd;
         cur_lon = next_lon;
+        day_guard++;
     }
 }
 

@@ -115,7 +115,7 @@ typedef struct {
 BzFortune bz_score_now(int day_master_gan, int day_master_zhi, BzPillars now, BzAspect aspect);
 
 /* 断语用：年/月/日/时四柱里，对指定维度打分影响最大(|delta|最大)的那一柱，
- * 用来生成"财运走偏财，利在南方"这类一句话判断。 */
+ * 用来生成"财运逢偏财，利在南方"这类一句话判断。 */
 typedef struct {
     int gan;      /* 主导该项打分的天干 index(0-9) */
     int zhi;      /* 对应地支 index(0-11) */
@@ -127,8 +127,12 @@ BzInfluence bz_dominant_influence(int day_master_gan, int day_master_zhi, BzPill
 
 extern const char *BZ_ASPECT_NAME[5]; /* 整体/财运/事业/健康/感情，顺序对应 BzAspect */
 
-/* 拼一句断语，比如"财运走偏财，利在南方"。out 至少给 64 字节。 */
-void bz_judgment_text(BzAspect aspect, BzInfluence influence, char *out, size_t outsz);
+/* 拼断语。财运/事业/健康/感情四个模块查各自的十神专属短语表，返回三段式
+ * (两个\n分隔)："{模块}逢{十神}，\n{该模块下这个十神的具体含义/建议}，
+ * \n利在/不利{方位}方"；整体不套十神(算法对ALL不做任何维度加成，没有意义)，
+ * 改用 fortune.score 所在的吉凶档位配一句话，返回两段式(一个\n分隔)：
+ * "{档位话术}，\n利在/不利{方位}方"。out 至少给 96 字节。 */
+void bz_judgment_text(BzAspect aspect, BzFortune fortune, BzInfluence influence, char *out, size_t outsz);
 
 #ifdef __cplusplus
 }

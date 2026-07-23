@@ -59,14 +59,14 @@ int main(int argc, char **argv) {
     print_pillar("  日柱", now.day_gz);
     print_pillar("  时柱", now.hour_gz);
 
-    static const BzAspect ASPECTS[4] = {BZ_ASPECT_ALL, BZ_ASPECT_FORTUNE, BZ_ASPECT_HEALTH, BZ_ASPECT_ROMANCE};
+    static const BzAspect ASPECTS[5] = {BZ_ASPECT_ALL, BZ_ASPECT_FORTUNE, BZ_ASPECT_CAREER, BZ_ASPECT_HEALTH, BZ_ASPECT_ROMANCE};
     printf("\n此刻好不好:\n");
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         BzAspect aspect = ASPECTS[i];
         BzFortune f = bz_score_now(day_gan, day_zhi, now, aspect);
         BzInfluence inf = bz_dominant_influence(day_gan, day_zhi, now, aspect);
-        char judgment[64];
-        bz_judgment_text(aspect, inf, judgment, sizeof judgment);
+        char judgment[96];
+        bz_judgment_text(aspect, f, inf, judgment, sizeof judgment);
         printf("  [%s] %d 分（相对50分基准 %+d） -> %s  |  %s\n",
                BZ_ASPECT_NAME[aspect], f.score, f.delta, f.label, judgment);
     }

@@ -24,7 +24,9 @@ public:
 private:
     static const unsigned long DEBOUNCE_MS = 20;
     static const unsigned long LONG_PRESS_MS = 600;
-    static const unsigned long REPEAT_INTERVAL_MS = 150;
+
+    /* 长按期间连发间隔随按住时长从慢到快：越按越快，方便快速跳到目标值 */
+    static unsigned long repeatIntervalFor(unsigned long held_ms);
 
     uint8_t pin_ = 0;
     bool active_low_ = true;
